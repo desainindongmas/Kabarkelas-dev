@@ -1,4 +1,8 @@
 BEGIN;
+-- student_grades belum punya UNIQUE(tenant_id,school_id,id) — tambahkan agar
+-- grade_display_cache bisa FK komposit konsisten dengan tabel lain.
+ALTER TABLE public.student_grades ADD CONSTRAINT student_grades_tenant_school_id_key UNIQUE(tenant_id,school_id,id);
+
 
 -- ============ 1) GRADING SCALES (definisi skala per sekolah) ============
 CREATE TABLE public.grading_scales(
@@ -171,17 +175,17 @@ BEGIN
    v_max:=COALESCE((p_config->>'max')::numeric,4);
    v_val:=ROUND(LEAST(GREATEST(p_score,v_min),v_max),2);
    -- cari band untuk label
-   FOR v_band IN SELECT * FROM jsonb_array_elements(p_config->'bands') LOOP
-    IF p_score >= COALESCE((v_band->>'min')::numeric,-999) THEN
-     RETURN QUERY SELECT COALESCE(v_band->>'label',v_val::text), v_val;
+   FOR v_band IN SELECT value AS band FROM jsonb_array_elements(p_config->'bands') LOOP
+    IF p_score >= COALESCE((v_band.band->>'min')::numeric,-999) THEN
+     RETURN QUERY SELECT COALESCE(v_band.band->>'label',v_val::text), v_val;
      RETURN;
     END IF;
    END LOOP;
    RETURN QUERY SELECT v_val::text, v_val;
   WHEN 'letter' THEN
-   FOR v_band IN SELECT * FROM jsonb_array_elements(p_config->'bands') LOOP
-    IF p_score >= COALESCE((v_band->>'min')::numeric,-999) AND p_score <= COALESCE((v_band->>'max')::numeric,999) THEN
-     RETURN QUERY SELECT COALESCE(v_band->>'label','?'), COALESCE((v_band->>'gpa')::numeric,v_val);
+   FOR v_band IN SELECT value AS band FROM jsonb_array_elements(p_config->'bands') LOOP
+    IF p_score >= COALESCE((v_band.band->>'min')::numeric,-999) AND p_score <= COALESCE((v_band.band->>'max')::numeric,999) THEN
+     RETURN QUERY SELECT COALESCE(v_band.band->>'label','?'), COALESCE((v_band.band->>'gpa')::numeric,v_val);
      RETURN;
     END IF;
    END LOOP;
@@ -195,9 +199,9 @@ BEGIN
     RETURN QUERY SELECT '?', NULL;
    END IF;
   WHEN 'custom' THEN
-   FOR v_band IN SELECT * FROM jsonb_array_elements(p_config->'bands') LOOP
-    IF p_score >= COALESCE((v_band->>'min')::numeric,-999) THEN
-     RETURN QUERY SELECT COALESCE(v_band->>'label','?'), NULL;
+   FOR v_band IN SELECT value AS band FROM jsonb_array_elements(p_config->'bands') LOOP
+    IF p_score >= COALESCE((v_band.band->>'min')::numeric,-999) THEN
+     RETURN QUERY SELECT COALESCE(v_band.band->>'label','?'), NULL;
      RETURN;
     END IF;
    END LOOP;
@@ -370,7 +374,7 @@ RETURNS uuid LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT app.g
 
 -- ============ 13) GRANT ============
 REVOKE ALL ON FUNCTION app.g13_can_manage_scales(uuid,uuid),app.g13_can_read_scales(uuid,uuid),app.g13_validate_scale_config(text,jsonb),app.g13_resolve_scale(uuid),app.g13_compute_label(numeric,text,jsonb),app.g13_compute_grade_display(uuid),app.g13_scale_list(uuid),app.g13_scale_create(uuid,text,text,text,jsonb,uuid,uuid,boolean),app.g13_scale_update(uuid,text,jsonb,boolean),app.g13_scale_retire(uuid),app.g13_scale_set_default(uuid),app.g13_override_set(uuid,uuid,text),app.g13_override_remove(uuid) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION app.g13_resolve_scale(uuid),app.g13_compute_label(numeric,text,jsonb),app.g13_compute_grade_display(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION app.g13_can_manage_scales(uuid,uuid),app.g13_can_read_scales(uuid,uuid),app.g13_validate_scale_config(text,jsonb),app.g13_resolve_scale(uuid),app.g13_compute_label(numeric,text,jsonb),app.g13_compute_grade_display(uuid),app.g13_scale_list(uuid),app.g13_scale_create(uuid,text,text,text,jsonb,uuid,uuid,boolean),app.g13_scale_update(uuid,text,jsonb,boolean),app.g13_scale_retire(uuid),app.g13_scale_set_default(uuid),app.g13_override_set(uuid,uuid,text),app.g13_override_remove(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.kabarkelas_grading_scale_list(uuid),public.kabarkelas_grading_scale_create(uuid,text,text,text,jsonb,uuid,uuid,boolean),public.kabarkelas_grading_scale_update(uuid,text,jsonb,boolean),public.kabarkelas_grading_scale_retire(uuid),public.kabarkelas_grading_scale_set_default(uuid),public.kabarkelas_grading_scale_resolve(uuid),public.kabarkelas_grading_scale_compute(uuid),public.kabarkelas_grading_scale_override_set(uuid,uuid,text),public.kabarkelas_grading_scale_override_remove(uuid) TO authenticated;
 
 COMMIT;

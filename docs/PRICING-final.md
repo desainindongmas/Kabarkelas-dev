@@ -67,17 +67,18 @@ Harga **flat per tahun**, berdasarkan jumlah siswa:
 | ≤ 2.000 | Rp14.000.000 | Rp22.000.000 |
 | > 2.000 | Penawaran khusus | Penawaran khusus |
 
-**Yang termasuk di semua paket:**
+**Fitur inti final (semua paket, tidak bisa dihapus):**
 - Absensi & kehadiran
 - Nilai, tugas, kuis, rapor
 - Pengumuman & jadwal
 - Impor data massal
-- **Skala nilai fleksibel** (admin set: angka 0–100, huruf A/B/C, A/B+/B, IPK 0–4, skala 1–4, kustom)
-- **Kurikulum fleksibel** (K13, Merdeka, PKBM, pesantren, custom)
-- **Mata pelajaran custom** (tambah Tahfidz, Fiqh, Coding, dll)
-- **Kriteria kelulusan custom**
-- Template rapor multi-format (digital, PDF, cetak)
-- Multi-bahasa (Indonesia, Arab, Inggris)
+- **Skala nilai fleksibel** — admin set sendiri: angka 0–100, huruf A/B/C, huruf A/B+/B, IPK 0–4, skala 1–4, atau kustom. Berlaku per mata pelajaran atau global.
+- **Kurikulum fleksibel** — K13, Merdeka, PKBM, pesantren, atau kurikulum custom sekolah.
+- **Template rapor fleksibel** — digital, PDF, cetak; format menyesuaikan kurikulum & skala nilai yang dipilih.
+- **Mata pelajaran custom** — sekolah tambah mapel sendiri: Tahfidz, Fiqh, Akidah, Coding, Desain, dll.
+- **Kriteria kelulusan custom** — sekolah tentukan sendiri: kehadiran ≥80%, nilai ≥70, hafalan ≥5 juz, dll.
+- **Multi-bahasa** — Indonesia, Arab (untuk pesantren), Inggris.
+- **Notifikasi multi-channel** — WhatsApp, email, SMS, push notification.
 
 ### 3.2 Add-on (opsional, per sekolah)
 
@@ -180,9 +181,12 @@ function yayasanAnnual(units){
 | Komponen | Status | Effort |
 |---|---|---|
 | Skala nilai fleksibel | **Belum ada** — perlu `grading_scales` table + UI setting + integrasi ke penilaian/rapor | 2–3 minggu |
-| Kurikulum fleksibel | **Belum ada** — perlu `curriculums` table + template rapor | 1–2 minggu |
+| Kurikulum fleksibel | **Belum ada** — perlu `curriculums` table + template rapor per kurikulum | 2–3 minggu |
+| Template rapor fleksibel | **Belum ada** — perlu `report_templates` table + renderer digital/PDF/cetak | 3–4 minggu |
 | Mata pelajaran custom | **Belum ada** — perlu `subjects` CRUD + mapping ke kelas | 1 minggu |
 | Kriteria kelulusan custom | **Belum ada** — perlu `graduation_rules` table | 1 minggu |
+| Multi-bahasa | **Belum ada** — perlu i18n framework + terjemahan | 2–3 minggu |
+| Notifikasi multi-channel | **Belum ada** — perlu integrasi WA/email/SMS provider | 2–3 minggu |
 
 ### 5.2 Add-on
 

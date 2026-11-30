@@ -950,6 +950,7 @@ function appendPilotForms(unit,kind,area,school,reload){
   const grid=(...nodes)=>{const g=el('div',null,'form-grid');for(const n of nodes)g.append(n);return g;};
   const actions=(...btns)=>{const a=el('div',null,'form-actions');for(const b of btns)a.append(b);return a;};
   const inp=(ph,type='text')=>{const i=el('input');i.placeholder=ph;i.type=type;return i;};
+  if(kind==='grading_scales'){appendGradingScaleForms(unit,school,area,reload);return;}
   if(kind==='announcement'&&canManageAnnouncement){
     const f=form('Terbitkan pengumuman');
     const title=inp('Judul pengumuman');title.required=true;
@@ -1321,12 +1322,233 @@ async function showAttendanceDetail(sessionId,area){
   tbl.append(tb);detail.append(tbl);
 }
 
+// ===== G13: Skala nilai fleksibel =====
+const SCALE_TYPE_LABEL={numeric:'Angka',letter:'Huruf',gpa:'IPK',custom:'Kustom'};
+const SCALE_PRESETS=[
+  {key:'num100',label:'Angka 0–100',type:'numeric',config:{min:0,max:100,decimals:0}},
+  {key:'num10',label:'Angka 0–10',type:'numeric',config:{min:0,max:10,decimals:1}},
+  {key:'gpa',label:'IPK 0–4',type:'gpa',config:{min:0,max:4,decimals:2,bands:[{min:3.7,label:'A',gpa:4},{min:3.3,label:'B',gpa:3.3},{min:2.7,label:'C',gpa:2.7},{min:2,label:'D',gpa:2},{min:0,label:'E',gpa:0}]}},
+  {key:'letter',label:'Huruf A–E',type:'letter',config:{bands:[{min:85,max:100,label:'A',gpa:4},{min:70,max:84.99,label:'B',gpa:3},{min:55,max:69.99,label:'C',gpa:2},{min:40,max:54.99,label:'D',gpa:1},{min:0,max:39.99,label:'E',gpa:0}]}},
+  {key:'letterplus',label:'Huruf A–E+',type:'letter',config:{bands:[{min:90,max:100,label:'A',gpa:4},{min:85,max:89.99,label:'A-',gpa:3.7},{min:80,max:84.99,label:'B+',gpa:3.3},{min:75,max:79.99,label:'B',gpa:3},{min:70,max:74.99,label:'B-',gpa:2.7},{min:65,max:69.99,label:'C+',gpa:2.3},{min:60,max:64.99,label:'C',gpa:2},{min:55,max:59.99,label:'C-',gpa:1.7},{min:50,max:54.99,label:'D+',gpa:1.3},{min:45,max:49.99,label:'D',gpa:1},{min:40,max:44.99,label:'D-',gpa:0.7},{min:0,max:39.99,label:'E',gpa:0}]}},
+  {key:'merdeka',label:'Skala 1–4 (Merdeka)',type:'custom',config:{bands:[{min:85,label:'4'},{min:70,label:'3'},{min:55,label:'2'},{min:0,label:'1'}]}},
+  {key:'pass',label:'Lulus / Tidak Lulus',type:'custom',config:{bands:[{min:70,label:'Lulus'},{min:0,label:'Tidak Lulus'}]}},
+  {key:'custom',label:'Kustom (atur sendiri)',type:'',config:null},
+];
+function describeScaleConfig(s){
+  const c=s.config||{};
+  if(s.type==='numeric')return`${c.min??0}–${c.max??100} (${c.decimals??0} desimal)`;
+  if(Array.isArray(c.bands)){
+    const labels=c.bands.map(b=>b.label).filter(Boolean).slice(0,6).join(', ');
+    return c.bands.length+' tingkat'+(labels?' · '+labels+(c.bands.length>6?'…':''):'');
+  }
+  return JSON.stringify(c).slice(0,60);
+}
+function scaleBandRow(type,b){
+  const row=el('div',null,'score-row scale-band-row');
+  const label=el('input');label.placeholder='Label (mis. A)';label.value=b?.label||'';label.dataset.f='label';
+  row.append(label);
+  if(type==='letter'){
+    const mn=el('input');mn.type='number';mn.step='0.01';mn.placeholder='Min';mn.value=b?.min??'';mn.dataset.f='min';
+    const mx=el('input');mx.type='number';mx.step='0.01';mx.placeholder='Maks';mx.value=b?.max??'';mx.dataset.f='max';
+    const gp=el('input');gp.type='number';gp.step='0.1';gp.placeholder='IPK';gp.value=b?.gpa??'';gp.dataset.f='gpa';
+    row.append(mn,mx,gp);
+  }else{
+    const mn=el('input');mn.type='number';mn.step='0.01';mn.placeholder='Min skor';mn.value=b?.min??'';mn.dataset.f='min';
+    const gp=el('input');gp.type='number';gp.step='0.1';gp.placeholder='IPK (opsional)';gp.value=b?.gpa??'';gp.dataset.f='gpa';
+    row.append(mn,gp);
+  }
+  const del=el('button','✕','ghost');del.type='button';del.style.width='auto';del.style.padding='4px 10px';del.style.fontSize='12px';del.style.marginTop='0';
+  del.onclick=()=>row.remove();
+  row.append(del);
+  return row;
+}
+function renderBandEditor(box,type,initial){
+  box.replaceChildren();
+  if(!['letter','gpa','custom'].includes(type))return;
+  const list=el('div',null,'pilot-score-grid');
+  box.append(list);
+  const bands=(initial||[]).slice();
+  const add=()=>{list.append(scaleBandRow(type,bands.shift()||null));};
+  if(bands.length)for(const b of bands)list.append(scaleBandRow(type,b));
+  else add();
+  const addBtn=el('button','+ Tambah tingkat','ghost');addBtn.type='button';addBtn.style.width='auto';
+  addBtn.onclick=add;box.append(addBtn);
+}
+function collectBands(box,type){
+  const bands=[];
+  for(const row of box.querySelectorAll('.scale-band-row')){
+    const get=f=>{const n=row.querySelector(`input[data-f="${f}"]`);return n?n.value.trim():'';};
+    const band={label:get('label')};
+    const mn=Number(get('min'));
+    if(get('min')!==''&&!Number.isFinite(mn))return null;
+    if(get('min')!=='')band.min=mn;
+    if(type==='letter'&&get('max')!=='')band.max=Number(get('max'));
+    if(get('gpa')!==''){const g=Number(get('gpa'));if(!Number.isFinite(g))return null;band.gpa=g;}
+    if(!band.label)band.label='?';
+    bands.push(band);
+  }
+  return bands;
+}
+function buildScaleConfig(type,presetKey,box,numInputs){
+  const preset=SCALE_PRESETS.find(p=>p.key===presetKey);
+  if(type==='numeric'){
+    const min=Number(numInputs.min.value),max=Number(numInputs.max.value);
+    if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max)return null;
+    return {min,max,decimals:Number.isFinite(Number(numInputs.decimals.value))?Number(numInputs.decimals.value):0};
+  }
+  if(!['letter','gpa','custom'].includes(type))return preset?.config||null;
+  const bands=collectBands(box,type);
+  if(!bands||!bands.length)return null;
+  if(type==='letter')return{bands};
+  bands.sort((a,b)=>(b.min??-999)-(a.min??-999));
+  if(type==='gpa'){
+    const base=preset?.config||{};
+    return{bands,min:base.min??0,max:base.max??4,decimals:base.decimals??2};
+  }
+  return{bands};
+}
+function appendGradingScaleForms(unit,school,area,reload){
+  const canManage=['principal','school_admin'].includes(unit.role);
+  const isStaff=['teacher','principal','school_admin'].includes(unit.role);
+  if(!isStaff)return;
+  (async()=>{
+    const [opts,assess,rpcList]=await Promise.all([
+      supabase.rpc('kabarkelas_pilot_options',{p_school:school}),
+      supabase.rpc('kabarkelas_grading_scale_assessments',{p_school:school}),
+      supabase.rpc('kabarkelas_grading_scale_list',{p_school:school}),
+    ]);
+    const subjects=(opts.data||[]).filter(o=>o.kind==='subject');
+    const assessments=assess.data||[];
+    const scales=rpcList.data||[];
+    if(canManage){
+      // ---- Buat skala baru ----
+      const f=el('div',null,'pilot-form');
+      f.append(el('p','Buat skala nilai baru','form-title'));
+      const grid=el('div',null,'form-grid');
+      const name=el('input');name.placeholder='Nama skala (mis. Skala Pesantren)';name.required=true;
+      const preset=el('select');
+      for(const p of SCALE_PRESETS){const o=el('option',p.label);o.value=p.key;preset.append(o);}
+      const scope=el('select');
+      for(const [v,l] of [['school','Seluruh sekolah'],['subject','Per mapel'],['assessment','Per penilaian']]){const o=el('option',l);o.value=v;scope.append(o);}
+      const subj=el('select');const subjPh=el('option','Pilih mapel');subjPh.value='';subj.append(subjPh);
+      for(const s of subjects){const o=el('option',s.name);o.value=s.id;subj.append(o);}
+      const asmt=el('select');const asmtPh=el('option','Pilih penilaian');asmtPh.value='';asmt.append(asmtPh);
+      for(const a of assessments){const o=el('option',`${a.title} · ${a.class_name} · ${a.subject_name}`);o.value=a.id;asmt.append(o);}
+      const dflt=el('label',null);dflt.style.cssText='display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)';
+      const dfltChk=el('input');dfltChk.type='checkbox';dfltChk.style.width='auto';dflt.append(dfltChk,document.createTextNode('Jadikan skala default sekolah'));
+      grid.append(name,preset,scope);
+      f.append(grid);
+      const scopeGrid=el('div',null,'form-grid');scopeGrid.append(subj,asmt);f.append(scopeGrid);
+      const numRow=el('div',null,'form-grid');
+      const minI=el('input');minI.type='number';minI.placeholder='Min';minI.value='0';
+      const maxI=el('input');maxI.type='number';maxI.placeholder='Maks';maxI.value='100';
+      const decI=el('input');decI.type='number';decI.placeholder='Desimal';decI.value='0';decI.min='0';decI.max='4';
+      numRow.append(minI,maxI,decI);f.append(numRow);
+      const bandBox=el('div',null,'pilot-score-grid');f.append(bandBox);
+      const hint=el('p','Preset mengisi konfigurasi otomatis. "Kustom" membuka editor tingkat (label + min [+ maks/IPK]).','form-hint');
+      f.append(hint);
+      const actions=el('div',null,'form-actions');
+      const submit=el('button','Simpan skala','secondary');submit.type='button';actions.append(submit);
+      f.append(actions);area.append(f);
+      const syncScope=()=>{
+        subj.style.display=scope.value==='subject'?'':'none';
+        asmt.style.display=scope.value==='assessment'?'':'none';
+      };
+      scope.onchange=syncScope;syncScope();
+      const syncPreset=()=>{
+        const p=SCALE_PRESETS.find(x=>x.key===preset.value);
+        const t=p.type||'custom';
+        if(t==='numeric'){minI.value=p.config.min;maxI.value=p.config.max;decI.value=p.config.decimals;numRow.style.display='';}
+        else{numRow.style.display=t==='numeric'?'':'none';}
+        bandBox.style.display=['letter','gpa','custom'].includes(t)?'':'none';
+        renderBandEditor(bandBox,t,p.config?.bands||null);
+      };
+      preset.onchange=syncPreset;syncPreset();
+      submit.onclick=async()=>{
+        if(!name.value.trim()){message(area,'Isi nama skala.',true);return;}
+        const p=SCALE_PRESETS.find(x=>x.key===preset.value);
+        const type=p.type||'custom';
+        const config=buildScaleConfig(type,preset.value,bandBox,{min:minI,max:maxI,decimals:decI});
+        if(!config){message(area,'Konfigurasi skala tidak valid. Periksa rentang min<maks dan isi label tiap tingkat.',true);return;}
+        if(scope.value==='subject'&&!subj.value){message(area,'Pilih mapel untuk cakupan per mapel.',true);return;}
+        if(scope.value==='assessment'&&!asmt.value){message(area,'Pilih penilaian untuk cakupan per penilaian.',true);return;}
+        submit.disabled=true;
+        const {error}=await supabase.rpc('kabarkelas_grading_scale_create',{
+          p_school:school,p_name:name.value.trim(),p_type:type,p_scope:scope.value,p_config:config,
+          p_subject:scope.value==='subject'?subj.value:null,
+          p_assessment:scope.value==='assessment'?asmt.value:null,
+          p_is_default:dfltChk.checked,
+        });
+        if(error)message(area,'Skala gagal dibuat: '+(error.message||''),true);
+        else reload();
+        submit.disabled=false;
+      };
+      // ---- Override per penilaian ----
+      const f2=el('div',null,'pilot-form');
+      f2.append(el('p','Override skala per penilaian','form-title'));
+      const oGrid=el('div',null,'form-grid');
+      const oAsmt=el('select');const oAsmtPh=el('option','Pilih penilaian');oAsmtPh.value='';oAsmt.append(oAsmtPh);
+      for(const a of assessments){const o=el('option',`${a.title} · ${a.class_name} · ${a.subject_name}`);o.value=a.id;oAsmt.append(o);}
+      const oScale=el('select');const oScalePh=el('option','Pilih skala');oScalePh.value='';oScale.append(oScalePh);
+      for(const s of scales){const o=el('option',s.name);o.value=s.id;oScale.append(o);}
+      const oReason=el('input');oReason.placeholder='Alasan override (opsional)';
+      oGrid.append(oAsmt,oScale);f2.append(oGrid,oReason);
+      const oAct=el('div',null,'form-actions');
+      const oSet=el('button','Terapkan override','secondary');oSet.type='button';
+      const oDel=el('button','Hapus override','ghost');oDel.type='button';
+      oAct.append(oSet,oDel);f2.append(oAct);area.append(f2);
+      oSet.onclick=async()=>{
+        if(!oAsmt.value||!oScale.value){message(area,'Pilih penilaian dan skala dulu.',true);return;}
+        oSet.disabled=true;
+        const {error}=await supabase.rpc('kabarkelas_grading_scale_override_set',{p_assessment:oAsmt.value,p_scale:oScale.value,p_reason:oReason.value||null});
+        if(error)message(area,'Override gagal: '+(error.message||''),true);else{message(area,'Override skala diterapkan.','ok');oReason.value='';}
+        oSet.disabled=false;
+      };
+      oDel.onclick=async()=>{
+        if(!oAsmt.value){message(area,'Pilih penilaian dulu.',true);return;}
+        oDel.disabled=true;
+        const {error}=await supabase.rpc('kabarkelas_grading_scale_override_remove',{p_assessment:oAsmt.value});
+        if(error)message(area,'Override gagal dihapus: '+(error.message||''),true);else message(area,'Override dihapus.','ok');
+        oDel.disabled=false;
+      };
+    }
+  })();
+}
+function startScaleEdit(s,area,reload){
+  const old=area.querySelector('.scale-edit-form');if(old)old.remove();
+  const f=el('div',null,'pilot-form scale-edit-form');
+  f.append(el('p','Edit skala: '+s.name,'form-title'));
+  const name=el('input');name.value=s.name;name.required=true;
+  const dflt=el('label',null);dflt.style.cssText='display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)';
+  const chk=el('input');chk.type='checkbox';chk.checked=!!s.is_default;chk.style.width='auto';dflt.append(chk,document.createTextNode('Default sekolah'));
+  const grid=el('div',null,'form-grid');grid.append(name,dflt);f.append(grid);
+  const bandBox=el('div',null,'pilot-score-grid');f.append(bandBox);
+  renderBandEditor(bandBox,s.type,s.config?.bands||null);
+  const act=el('div',null,'form-actions');
+  const save=el('button','Simpan perubahan','secondary');save.type='button';
+  const cancel=el('button','Batal','ghost');cancel.type='button';
+  act.append(save,cancel);f.append(act);area.append(f);
+  save.onclick=async()=>{
+    let config=s.config;
+    if(['letter','gpa','custom'].includes(s.type)){
+      config=buildScaleConfig(s.type,'',bandBox,{});
+      if(!config){message(area,'Konfigurasi tidak valid.',true);return;}
+    }
+    save.disabled=true;
+    const {error}=await supabase.rpc('kabarkelas_grading_scale_update',{p_scale:s.id,p_name:name.value.trim(),p_config:config,p_is_default:chk.checked});
+    if(error)message(area,'Skala gagal diperbarui: '+(error.message||''),true);
+    else reload();
+    save.disabled=false;
+  };
+  cancel.onclick=()=>f.remove();
+}
+
 // ===== Pilot features =====
 function buildPilotModule(unit, kind){
   const titles={
     schedule:'Jadwal pelajaran',attendance:'Kehadiran',announcement:'Pengumuman',
     leave:'Izin guru',homework:'Tugas',quiz:'Kuis',p5:'P5 & Tahfizh',
-    assessment:'Buat penilaian',import:'Impor data massal',
+    assessment:'Buat penilaian',import:'Impor data massal',grading_scales:'Skala nilai',
   };
   const title=titles[kind]||kind;
   const btn=el('button',title,'secondary');
@@ -1454,6 +1676,43 @@ function buildPilotModule(unit, kind){
         }
       }else if(kind==='assessment'){
         appendAssessmentForm(unit,school,area);
+      }else if(kind==='grading_scales'){
+        area.replaceChildren(el('h2',title));
+        const {data,error}=await supabase.rpc('kabarkelas_grading_scale_list',{p_school:school});
+        if(error)area.append(el('p','Skala nilai tidak dapat dimuat.','error'));
+        else{
+          const canManage=['principal','school_admin'].includes(unit.role);
+          if(!data?.length)area.append(el('p','Belum ada skala nilai.','muted'));
+          else{
+            const tbl=el('table',null,'alert-table');
+            const head=el('tr');
+            for(const h of ['Nama','Tipe','Cakupan','Konfigurasi',''])head.append(el('th',h));
+            const thead=el('thead');thead.append(head);tbl.append(thead);
+            const tb=el('tbody');
+            for(const s of data){
+              const tr=el('tr');
+              const scopeTxt=s.scope==='school'?'Seluruh sekolah':s.scope==='subject'?'Mapel: '+(s.subject_name||'—'):'Penilaian';
+              tr.append(el('td',s.name+(s.is_default?' ★':'')),el('td',SCALE_TYPE_LABEL[s.type]||s.type),el('td',scopeTxt),el('td',describeScaleConfig(s)));
+              const tda=el('td');
+              if(canManage){
+                const edit=el('button','Edit','ghost');edit.type='button';edit.style.width='auto';edit.style.padding='5px 10px';edit.style.fontSize='12px';
+                edit.onclick=()=>startScaleEdit(s,area,()=>btn.onclick());
+                tda.append(edit);
+                if(!s.is_default){
+                  const def=el('button','Default','ghost');def.type='button';def.style.width='auto';def.style.padding='5px 10px';def.style.fontSize='12px';
+                  def.onclick=async()=>{def.disabled=true;await supabase.rpc('kabarkelas_grading_scale_set_default',{p_scale:s.id});btn.onclick();};
+                  tda.append(def);
+                }
+                const ret=el('button','Nonaktifkan','ghost');ret.type='button';ret.style.width='auto';ret.style.padding='5px 10px';ret.style.fontSize='12px';
+                ret.onclick=async()=>{if(!window.confirm('Nonaktifkan skala "'+s.name+'"? Skala tidak dapat diaktifkan kembali.'))return;ret.disabled=true;await supabase.rpc('kabarkelas_grading_scale_retire',{p_scale:s.id});btn.onclick();};
+                tda.append(ret);
+              }
+              tr.append(tda);tb.append(tr);
+            }
+            tbl.append(tb);area.append(tbl);
+            area.append(el('p','Resolusi: override penilaian → skala per penilaian → skala per mapel → default sekolah.','form-hint'));
+          }
+        }
       }else if(kind==='import'){
         appendImportUI(unit,area);
       }
@@ -1468,9 +1727,9 @@ function buildPilotModules(unit){
   const wrap=el('section',null,'dashboard-module');
   wrap.append(el('h2','Modul pilot'));
   const allowed={
-    teacher:['schedule','attendance','announcement','leave','homework','quiz','p5','assessment'],
-    principal:['schedule','attendance','announcement','leave','homework','quiz','p5','import'],
-    school_admin:['schedule','attendance','announcement','leave','homework','quiz','p5','import'],
+    teacher:['schedule','attendance','announcement','leave','homework','quiz','p5','assessment','grading_scales'],
+    principal:['schedule','attendance','announcement','leave','homework','quiz','p5','import','grading_scales'],
+    school_admin:['schedule','attendance','announcement','leave','homework','quiz','p5','import','grading_scales'],
     foundation_admin:['import'],
     guardian:['schedule','attendance','announcement','homework','quiz','p5'],
   };

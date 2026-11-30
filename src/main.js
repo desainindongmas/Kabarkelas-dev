@@ -1543,6 +1543,126 @@ function startScaleEdit(s,area,reload){
   cancel.onclick=()=>f.remove();
 }
 
+// ===== G14: edit/hapus modul pilot =====
+function pilotRowActions(){
+  const wrap=el('span',null);
+  wrap.style.cssText='display:inline-flex;gap:6px;margin-top:6px;flex-wrap:wrap';
+  return wrap;
+}
+function miniBtn(label,fn){
+  const b=el('button',label,'ghost');
+  b.type='button';b.style.cssText='width:auto;margin-top:0;padding:4px 10px;font-size:12px';
+  b.onclick=fn;return b;
+}
+async function confirmAction(msg){
+  return window.confirm(msg);
+}
+function editHomeworkForm(item,area,reload){
+  const old=area.querySelector('.g14-edit-form');if(old)old.remove();
+  const f=el('div',null,'pilot-form g14-edit-form');
+  f.append(el('p','Edit tugas: '+item.title,'form-title'));
+  const title=el('input');title.value=item.title;title.required=true;
+  const ins=el('textarea');ins.value=item.instructions||'';ins.rows=2;ins.placeholder='Petunjuk';
+  const g=el('div',null,'form-grid');
+  const asg=el('input');asg.type='date';asg.value=item.assigned_on;asg.required=true;
+  const due=el('input');due.type='date';due.value=item.due_on;due.required=true;
+  const mx=el('input');mx.type='number';mx.min='1';mx.step='0.5';mx.value=item.max_score;mx.required=true;
+  g.append(asg,due,mx);
+  const act=el('div',null,'form-actions');
+  const save=el('button','Simpan','secondary');save.type='button';
+  const cancel=el('button','Batal','ghost');cancel.type='button';
+  act.append(save,cancel);f.append(title,ins,g,act);area.append(f);
+  save.onclick=async()=>{
+    if(!title.value.trim()||!asg.value||!due.value){message(area,'Lengkapi judul dan tanggal.',true);return;}
+    save.disabled=true;
+    const {error}=await supabase.rpc('kabarkelas_homework_update',{p_homework:item.id,p_title:title.value,p_instructions:ins.value,p_assigned:asg.value,p_due:due.value,p_max:Number(mx.value)});
+    if(error){message(area,'Gagal menyimpan: '+(error.message||''),true);save.disabled=false;return;}
+    reload();
+  };
+  cancel.onclick=()=>f.remove();
+}
+function editQuizForm(item,area,reload){
+  const old=area.querySelector('.g14-edit-form');if(old)old.remove();
+  const f=el('div',null,'pilot-form g14-edit-form');
+  f.append(el('p','Edit kuis: '+item.title,'form-title'));
+  const title=el('input');title.value=item.title;title.required=true;
+  const g=el('div',null,'form-grid');
+  const qd=el('input');qd.type='date';qd.value=item.quiz_on;qd.required=true;
+  const ts=el('input');ts.type='time';ts.value=(item.start_time||'').slice(0,5);
+  const te=el('input');te.type='time';te.value=(item.end_time||'').slice(0,5);
+  const mx=el('input');mx.type='number';mx.min='1';mx.step='0.5';mx.value=item.max_score;mx.required=true;
+  const nt=el('input');nt.value=item.notes||'';nt.placeholder='Catatan';
+  g.append(qd,ts,te,mx,nt);
+  const act=el('div',null,'form-actions');
+  const save=el('button','Simpan','secondary');save.type='button';
+  const cancel=el('button','Batal','ghost');cancel.type='button';
+  act.append(save,cancel);f.append(title,g,act);area.append(f);
+  save.onclick=async()=>{
+    if(!title.value.trim()||!qd.value){message(area,'Lengkapi judul dan tanggal.',true);return;}
+    save.disabled=true;
+    const {error}=await supabase.rpc('kabarkelas_quiz_update',{p_quiz:item.id,p_title:title.value,p_quiz_on:qd.value,p_start:ts.value||null,p_end:te.value||null,p_max:Number(mx.value),p_notes:nt.value});
+    if(error){message(area,'Gagal menyimpan: '+(error.message||''),true);save.disabled=false;return;}
+    reload();
+  };
+  cancel.onclick=()=>f.remove();
+}
+function editScheduleForm(s,unit,school,area,reload){
+  const old=area.querySelector('.g14-edit-form');if(old)old.remove();
+  const f=el('div',null,'pilot-form g14-edit-form');
+  f.append(el('p','Edit jadwal: '+s.class_name+' · '+s.subject_name,'form-title'));
+  const g=el('div',null,'form-grid');
+  const cls=el('select');const clsPh=el('option','Kelas');clsPh.value='';cls.append(clsPh);
+  const sub=el('select');const subPh=el('option','Mapel');subPh.value='';sub.append(subPh);
+  const day=el('select');
+  for(const [v,l] of [[1,'Senin'],[2,'Selasa'],[3,'Rabu'],[4,'Kamis'],[5,'Jumat'],[6,'Sabtu'],[7,'Minggu']]){const o=el('option',l);o.value=v;day.append(o);}
+  day.value=String(s.weekday);
+  const st=el('input');st.type='time';st.value=(s.start_time||'').slice(0,5);st.required=true;
+  const en=el('input');en.type='time';en.value=(s.end_time||'').slice(0,5);en.required=true;
+  const room=el('input');room.value=s.room||'';room.placeholder='Ruang';
+  g.append(cls,sub,day,st,en,room);
+  const act=el('div',null,'form-actions');
+  const save=el('button','Simpan','secondary');save.type='button';
+  const cancel=el('button','Batal','ghost');cancel.type='button';
+  act.append(save,cancel);f.append(g,act);area.append(f);
+  (async()=>{
+    const {data:opts}=await supabase.rpc('kabarkelas_pilot_options',{p_school:school});
+    for(const o of (opts||[]).filter(o=>o.kind==='class')){const op=el('option',o.name);op.value=o.id;if(o.id===s.class_id)op.selected=true;cls.append(op);}
+    for(const o of (opts||[]).filter(o=>o.kind==='subject')){const op=el('option',o.name);op.value=o.id;if(o.id===s.subject_id)op.selected=true;sub.append(op);}
+    let validPairs=null;
+    if(unit.role==='teacher'){
+      const tsa=await supabase.rpc('kabarkelas_teacher_options',{p_school:school});
+      validPairs=new Set((tsa.data||[]).map(o=>o.class_id+'|'+o.subject_id));
+    }
+    save.onclick=async()=>{
+      if(!cls.value||!sub.value||!day.value||!st.value||!en.value){message(area,'Lengkapi semua kolom.',true);return;}
+      if(validPairs&&!validPairs.has(cls.value+'|'+sub.value)){message(area,'Kelas dan mapel tidak ditugaskan ke Anda.',true);return;}
+      save.disabled=true;
+      const {error}=await supabase.rpc('kabarkelas_schedule_update',{p_schedule:s.id,p_class:cls.value,p_subject:sub.value,p_weekday:Number(day.value),p_start:st.value,p_end:en.value,p_room:room.value||null});
+      if(error){message(area,'Gagal menyimpan: '+(error.message||''),true);save.disabled=false;return;}
+      reload();
+    };
+  })();
+  cancel.onclick=()=>f.remove();
+}
+function editAnnouncementForm(a,area,reload){
+  const old=area.querySelector('.g14-edit-form');if(old)old.remove();
+  const f=el('div',null,'pilot-form g14-edit-form');
+  f.append(el('p','Edit pengumuman','form-title'));
+  const title=el('input');title.value=a.title;title.required=true;
+  const body=el('textarea');body.value=a.body;body.required=true;body.rows=3;
+  const act=el('div',null,'form-actions');
+  const save=el('button','Simpan','secondary');save.type='button';
+  const cancel=el('button','Batal','ghost');cancel.type='button';
+  act.append(save,cancel);f.append(title,body,act);area.append(f);
+  save.onclick=async()=>{
+    save.disabled=true;
+    const {error}=await supabase.rpc('kabarkelas_announce_update',{p_announcement:a.id,p_title:title.value,p_body:body.value});
+    if(error){message(area,'Gagal menyimpan: '+(error.message||''),true);save.disabled=false;return;}
+    reload();
+  };
+  cancel.onclick=()=>f.remove();
+}
+
 // ===== Pilot features =====
 function buildPilotModule(unit, kind){
   const titles={
@@ -1565,13 +1685,20 @@ function buildPilotModule(unit, kind){
         else{
           const days=['','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
           const tbl=el('table',null,'alert-table');
-          const head=el('tr');for(const h of ['Hari','Kelas','Mapel','Guru','Jam','Ruang'])head.append(el('th',h));
+          const head=el('tr');for(const h of ['Hari','Kelas','Mapel','Guru','Jam','Ruang',''])head.append(el('th',h));
           const thead=el('thead');thead.append(head);tbl.append(thead);
           const tb=el('tbody');
+          const canEdit=['teacher','principal','school_admin'].includes(unit.role);
           for(const s of data){
             const tr=el('tr');
             tr.append(el('td',days[s.weekday]||s.weekday),el('td',s.class_name),el('td',s.subject_name),el('td',s.teacher_name),el('td',(s.start_time||'').slice(0,5)+'–'+(s.end_time||'').slice(0,5)),el('td',s.room||'—'));
-            tb.append(tr);
+            const tda=el('td');
+            if(canEdit){
+              const eb=miniBtn('Edit',()=>editScheduleForm(s,unit,school,area,()=>btn.onclick()));
+              const db=miniBtn('Akhiri',async()=>{if(!await confirmAction('Akhiri jadwal ini? Jadwal tidak dapat diaktifkan kembali.'))return;db.disabled=true;const {error:de}=await supabase.rpc('kabarkelas_schedule_end',{p_schedule:s.id});if(de)message(area,'Gagal: '+(de.message||''),true);else btn.onclick();});
+              tda.append(pilotRowActions());tda.lastChild.append(eb,db);
+            }
+            tr.append(tda);tb.append(tr);
           }
           tbl.append(tb);area.append(tbl);
         }
@@ -1600,6 +1727,7 @@ function buildPilotModule(unit, kind){
         }
         if(isStaff)appendAttendanceForm(unit,school,area,()=>btn.onclick());
       }else if(kind==='announcement'){
+        const canManageAnnouncement=(unit.role==='principal'||unit.role==='school_admin');
         const {data,error}=await supabase.rpc('kabarkelas_announce_list',{p_school:school});
         area.replaceChildren(el('h2',title));
         if(error)area.append(el('p','Pengumuman tidak dapat dimuat.','error'));
@@ -1607,6 +1735,14 @@ function buildPilotModule(unit, kind){
         else for(const a of data){
           const line=el('div',null,'student-row');
           line.append(el('strong',a.title),el('p',a.body,'muted'),el('p',new Date(a.published_at).toLocaleDateString('id-ID')+' · '+a.creator_name,'muted'));
+          if(canManageAnnouncement){
+            const acts=pilotRowActions();
+            acts.append(
+              miniBtn('Edit',()=>editAnnouncementForm(a,area,()=>btn.onclick())),
+              miniBtn('Arsipkan',async()=>{if(!await confirmAction('Arsipkan pengumuman "'+a.title+'"? Pengumuman tidak akan tampil lagi.'))return;const {error:ae}=await supabase.rpc('kabarkelas_announce_archive',{p_announcement:a.id});if(ae)message(area,'Gagal: '+(ae.message||''),true);else btn.onclick();})
+            );
+            line.append(acts);
+          }
           area.append(line);
         }
       }else if(kind==='leave'){
@@ -1661,6 +1797,15 @@ function buildPilotModule(unit, kind){
             const line=el('div',null,'student-row');
             const when=kind==='homework'?item.due_on:item.quiz_on;
             line.append(el('strong',item.title),el('p',item.class_name+' · '+item.subject_name+' · '+item.teacher_name,'muted'),el('p',(kind==='homework'?'Tenggat: ':'Tanggal: ')+when+' · Maks '+item.max_score,'muted'));
+            const editable=kind==='homework'?item.status!=='closed':item.status!=='cancelled';
+            if(editable){
+              const acts=pilotRowActions();
+              acts.append(
+                miniBtn('Edit',()=>kind==='homework'?editHomeworkForm(item,area,()=>btn.onclick()):editQuizForm(item,area,()=>btn.onclick())),
+                miniBtn('Hapus',async()=>{if(!await confirmAction('Hapus '+(kind==='homework'?'tugas':'kuis')+' "'+item.title+'"? Nilai yang sudah diinput untuk item ini ikut terhapus.'))return;const {error:de}=await supabase.rpc(kind==='homework'?'kabarkelas_homework_delete':'kabarkelas_quiz_delete',{[kind==='homework'?'p_homework':'p_quiz']:item.id});if(de){message(area,'Gagal: '+(de.message||''),true);}else btn.onclick();})
+              );
+              line.append(acts);
+            }
             area.append(line);
           }
         }

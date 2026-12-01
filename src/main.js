@@ -1303,7 +1303,7 @@ async function appendAttendanceForm(unit,school,area,reload){
 }
 
 // Detail kehadiran satu sesi (staf)
-async function showAttendanceDetail(sessionId,area){
+async function showAttendanceDetail(sessionId,state,area,reload){
   const detail=el('div',null,'pilot-form');
   detail.append(el('p','Detail kehadiran','form-title'));
   area.append(detail);
@@ -1320,6 +1320,18 @@ async function showAttendanceDetail(sessionId,area){
     tb.append(tr);
   }
   tbl.append(tb);detail.append(tbl);
+  if(state==='published'&&reload){
+    const act=el('div',null,'form-actions');
+    const un=el('button','Tarik kembali (un-publish)','secondary');un.type='button';
+    un.onclick=async()=>{
+      if(!await confirmAction('Tarik kembali status terbit kehadiran ini? Sesi kembali ke status "confirmed" dan bisa diubah/diproses ulang.'))return;
+      un.disabled=true;
+      const {error:ue}=await supabase.rpc('kabarkelas_attendance_unpublish',{p_session:sessionId});
+      if(ue){message(area,'Gagal: '+(ue.message||''),true);un.disabled=false;return;}
+      reload();
+    };
+    act.append(un);detail.append(act);
+  }
 }
 
 // ===== G13: Skala nilai fleksibel =====
@@ -1720,7 +1732,7 @@ function buildPilotModule(unit, kind){
             tr.append(el('td',String(s.record_count)),el('td',String(s.absent_count)));
             const tda=el('td');
             const view=el('button','Detail','ghost');view.type='button';view.style.width='auto';view.style.padding='5px 10px';view.style.fontSize='12px';
-            view.onclick=async()=>{view.disabled=true;await showAttendanceDetail(s.id,area);view.disabled=false;};
+            view.onclick=async()=>{view.disabled=true;await showAttendanceDetail(s.id,s.state,area,()=>btn.onclick());view.disabled=false;};
             tda.append(view);tr.append(tda);tb.append(tr);
           }
           tbl.append(tb);area.append(tbl);

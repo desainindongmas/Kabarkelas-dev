@@ -59,7 +59,8 @@ node scripts/gen_pilot_cendekia_csv.mjs   # → docs/pilot-cendekia-import.csv
 
 # 4. Konten via RPC (script memakai supabase-js + pg)
 node scripts/seed_pilot_cendekia_content.mjs   # assessment, tugas, kuis, kehadiran, P5, pengumuman, izin
-node scripts/seed_pilot_cendekia_content2.mjs  # transisi grade + rapor
+node scripts/seed_pilot_cendekia_content2.mjs  # finalisasi grade → assessment_releases
+node scripts/seed_pilot_cendekia_content3.mjs  # buat+transisi rapor (teacher_finalize→review→sign→release)
 ```
 
 ## Catatan bug yang ditemukan
@@ -68,6 +69,12 @@ node scripts/seed_pilot_cendekia_content2.mjs  # transisi grade + rapor
   masuk `assessment_attempts`), sehingga submit/approve/publish selalu gagal.
   Diperbaiki di `supabase/migrations/20261202000001_g16_assessment_score_fix.sql`
   (backfill + insert `v_score`).
+- Grade dengan `assessment_attempts` TIDAK bisa lewat `kabarkelas_transition_grade`
+  (trigger `g051_block_old_grade_workflow`). Alur yang benar:
+  `kabarkelas_finalize_assessment` per siswa → baris `assessment_releases` →
+  `kabarkelas_transition_class_report` action `teacher_finalize` menerimanya.
+- Form "Buat penilaian baru" tidak pernah render (append() return undefined)
+  — diperbaiki di commit 854a0c6e43.
 
 ## Batasan yang diketahui
 

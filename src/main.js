@@ -1680,7 +1680,7 @@ function buildPilotModule(unit, kind){
   const titles={
     schedule:'Jadwal pelajaran',attendance:'Kehadiran',announcement:'Pengumuman',
     leave:'Izin guru',homework:'Tugas',quiz:'Kuis',p5:'P5 & Tahfizh',
-    assessment:'Buat penilaian',import:'Impor data massal',grading_scales:'Skala nilai',
+    assessment:'Buat penilaian',import:'Impor data massal',grading_scales:'Skala nilai',audit_log:'Log audit',
   };
   const title=titles[kind]||kind;
   const btn=el('button',title,'secondary');
@@ -1870,6 +1870,33 @@ function buildPilotModule(unit, kind){
             area.append(el('p','Resolusi: override penilaian → skala per penilaian → skala per mapel → default sekolah.','form-hint'));
           }
         }
+      }else if(kind==='audit_log'){
+        const {data,error}=await supabase.rpc('kabarkelas_audit_log',{p_school:school,p_limit:200});
+        area.replaceChildren(el('h2',title));
+        if(error)area.append(el('p','Log audit tidak dapat dimuat.','error'));
+        else if(!data?.length)area.append(el('p','Belum ada aktivitas tercatat.','muted'));
+        else{
+          const tbl=el('table',null,'alert-table');
+          const head=el('tr');for(const h of ['Waktu','Sumber','Aksi','Resource','Oleh','Detail','Alasan'])head.append(el('th',h));
+          const thead=el('thead');thead.append(head);tbl.append(thead);
+          const tb=el('tbody');
+          const ACTION_LABEL={create:'Buat',edit:'Ubah',submit:'Kirim',approve:'Setujui',reject:'Tolak',publish:'Terbitkan',request_revision:'Minta revisi',supersede:'Ganti',correct:'Koreksi',revoke_publication:'Tarik terbit',withdraw:'Cabut'};
+          for(const r of data){
+            const tr=el('tr');
+            tr.append(
+              el('td',new Date(r.occurred_at).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})),
+              el('td',r.source==='workflow'?'Workflow':'Observasi'),
+              el('td',ACTION_LABEL[r.action]||r.action),
+              el('td',r.resource_label||r.resource_type||'—'),
+              el('td',r.actor_name),
+              el('td',r.detail||'—'),
+              el('td',r.reason||'—')
+            );
+            tb.append(tr);
+          }
+          tbl.append(tb);area.append(tbl);
+          area.append(el('p','Maks 200 entri terbaru. Data audit tidak dapat diubah atau dihapus.','form-hint'));
+        }
       }else if(kind==='import'){
         appendImportUI(unit,area);
       }
@@ -1885,8 +1912,8 @@ function buildPilotModules(unit){
   wrap.append(el('h2','Modul pilot'));
   const allowed={
     teacher:['schedule','attendance','announcement','leave','homework','quiz','p5','assessment','grading_scales'],
-    principal:['schedule','attendance','announcement','leave','homework','quiz','p5','import','grading_scales'],
-    school_admin:['schedule','attendance','announcement','leave','homework','quiz','p5','import','grading_scales'],
+    principal:['schedule','attendance','announcement','leave','homework','quiz','p5','import','grading_scales','audit_log'],
+    school_admin:['schedule','attendance','announcement','leave','homework','quiz','p5','import','grading_scales','audit_log'],
     foundation_admin:['import'],
     guardian:['schedule','attendance','announcement','homework','quiz','p5'],
   };

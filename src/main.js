@@ -1060,7 +1060,9 @@ function appendAssessmentForm(unit,school,area){
   const scoreBox=el('div',null,'pilot-score-grid');
   const submit=el('button','Buat penilaian','secondary');submit.type='button';
   const hint=el('p','Pilih kelas·mapel untuk memuat daftar siswa.','form-hint');
-  wrap.append(el('div',null,'form-grid').append(pair,period,title,maxScore),hint,scoreBox,el('div',null,'form-actions').append(submit));
+  const grid=el('div',null,'form-grid');grid.append(pair,period,title,maxScore);
+  const actions=el('div',null,'form-actions');actions.append(submit);
+  wrap.append(grid,hint,scoreBox,actions);
   area.append(wrap);
   (async()=>{
     const [opts,periods]=await Promise.all([
